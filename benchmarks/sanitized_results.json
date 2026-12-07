@@ -1,0 +1,93 @@
+{
+  "_title": "Sanitized benchmark results — engine-level Unicode script filtering on Pennyroyal 3.2.0",
+  "_date": "2026-12-06",
+  "_privacy_note": "Aggregates only. No prompts, responses, client names, documents, or identifiers are included. Raw runs are retained privately by the authors. Synthetic reproductions are in ../tests/.",
+  "_methodology": "See benchmark_methodology.md",
+
+  "environment": {
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell, 96 GB (SM120), single card",
+    "model": "Qwen3.8-Flash-Next, NVFP4 (public checkpoint, RadixArk/Qwen3.8-Flash-Next-NVFP4)",
+    "runtime": "Pennyroyal 3.2.0 (ghcr.io/jpezzulli/sglang-rtxpro6000:v3.2.0)",
+    "speculative_decoding": "native NEXTN (EAGLE) MTP, enabled",
+    "context_length": "524288",
+    "production_workload_during_tests": "concurrent document-processing batch on the same deployment",
+    "test_concurrency": "5 concurrent streams",
+    "deployment_date": "2026-12-06 10:08 EET"
+  },
+
+  "script_filter_configuration": {
+    "vocabulary_size": 248044,
+    "banned_token_ids": 103330,
+    "allowed_token_ids": 144714,
+    "logit_penalty": -10000.0,
+    "filtered_scripts": "CJK (Han/Kana/Hangul + punctuation/fullwidth forms), Cyrillic, Arabic, Hebrew, Thai, Devanagari/Bengali, other Asian/African scripts (see build_script_ban_ids.py)",
+    "preserved": "Greek (incl. polytonic/Extended), Latin (incl. diacritics), digits, punctuation, math symbols, currency symbols, emoji, ZWJ sequences",
+    "scope": "generated tokens: answer, reasoning/thinking, tool-call arguments",
+    "input": "unaffected — the model still reads multilingual input"
+  },
+
+  "leakage_control": {
+    "normal_greek_answers_no_cjk_cyrillic": {"result": "328/328", "detail": "46+109+44+32+10+10+10+3 answers across the battery, leak-reproduction, OWUI sample, mixed-batch ON arm, reasoning, polytonic and name sets; 0 empty"},
+    "controlled_67k_context": {"result": "0/64 leakage", "detail": "16 private long-context prompts x1 and x3 repetitions; pre-patch baseline on the same set: 8/32 CJK (25%)"},
+    "pre_patch_controlled_leakage": {"result": "8/32 (25%)", "detail": "same 16 prompts x2, presence penalty 1.5, before the patch; with the ban applied the same arm gave 0/32"},
+    "organic_owui_deep_leak_rate_before_patch": {"result": "CJK 39.2%, Cyrillic 4.6%, Arabic 1.2%, Kana 0.8%, Thai 0.4%", "detail": "measured on 3494 Greek answers from the production UI history (v3.1.6 era); 0 of 7394 user messages contained CJK/Cyrillic"},
+    "organic_remeasurement_after_patch": "pending (not yet run at publication time)"
+  },
+
+  "quality_regression": {
+    "greek_quality_battery": {"result": "44/44 checks passed", "detail": "categories: tax, myDATA, social security, legal, long-document, RAG, arithmetic, synthetic, mixed-language, instruction-following; pre-patch baseline on the same 44 also 44/44"},
+    "hard_reasoning_set": {"result": "10/10", "detail": "key arithmetic results correct; 3 answers hit the token cap (max_tokens), not a quality failure"},
+    "polytonic_greek": {"result": "9/10 answers contain polytonic Greek, exact copies intact", "detail": "the 10th prompt expected a modern-Greek explanation"},
+    "exact_name_reproduction": {"result": "100/100", "detail": "10 prompts x 10 names, unchanged (no accent/case alteration)"},
+    "door_api_contract": {"result": "23/23", "detail": "health, version, 3 model aliases, completion, streaming, thinking defaults, reasoning-effort grades, empty-content guard, JSON mode, tool calls, invalid-model policy, unknown-param policy, usage schema, finish_reason=length, 32K long context, 6-way concurrency, unsupported pooling (501), vision"},
+    "ocr_functional_regression": {"result": "28/28 documents", "detail": "18 curated fixture classes + 10 real corpus PDFs; HTTP 200, quality passed, 0 errors; Greek ratio 0.916-1.000, 0 replacement chars; functional regression test, not a character-level accuracy benchmark"},
+    "strict_thinking_suite": {"result": "8/8", "detail": "hard budget ceiling, below-budget, tool-call gate 5/5, thinking-off regression"},
+    "tool_suite": {"result": "forced 10/10, auto 10/10, json_object 10/10, quoted_marker 6/6, agent_multi 3/3, step2 3/3", "detail": "0 errors"}
+  },
+
+  "performance": {
+    "greek_median_decode_before": {"result": "207.6 tok/s", "detail": "single-stream decode-only, 44-prompt Greek battery, pre-patch run 2026-12-06 ~09:02 EET"},
+    "greek_median_decode_after": {"result": "207.3 tok/s", "detail": "same battery and mode, post-patch gate 2026-12-06 10:09 EET; -0.1% (within noise)"},
+    "mtp_acceptance_first_pass": {"off": "24.90%", "on": "25.06%", "detail": "native /generate, per-request meta_info; accept length 2.745 / 2.755; 8099/32529 vs 7786/31066 correct/proposed"},
+    "mtp_acceptance_second_pass": {"off": "23.95%", "on": "24.23%", "detail": "second measurement pass; drift affects both arms equally — noise, not regression"},
+    "shared_kv_pool": {"result": "1,153,600 tokens", "detail": "max_total_num_tokens identical before and after the patch (mem-fraction 0.981, same flags)"},
+    "decode_speed_c1_under_load": {"result": "132.0 / 133.8 tok/s (nobias)", "detail": "measured with 2 foreign running requests (width-4 routing); a pre-patch canary measured 158 vs 151 tok/s (bias-proxy vs none) — within noise"},
+    "client_logit_bias_stall_reference": {"result": "~800 ms scheduler stall for ALL streams", "detail": "pre-deployment canary: delivering the same ban as a client-side logit_bias dict (~100K keys) stalled the scheduler (max inter-token gap 816 ms vs 27 ms); the engine-level patch avoids this entirely"}
+  },
+
+  "isolation": {
+    "mixed_on_off_batch": "PASS — 3 requests ON + 3 OFF in the same batch: OFF arm reproduced the requested foreign text exactly, ON arm emitted none; no cross-contamination"
+  },
+
+  "stability": {
+    "production_errors_during_acceptance": 0,
+    "production_restarts_during_acceptance": 0,
+    "hicache_on_off_comparison": "not tested (excluded by the operator)"
+  },
+
+  "byte_level_static_analysis": {
+    "allowed_partial_byte_tokens": 281,
+    "banned_codepoints_reachable_via_allowed_tokens": 4237,
+    "reachable_by_lead_byte": {"0xDD": 48, "0xE1": 256, "0xEF": 1696, "0xF0": 2237},
+    "concrete_paths": [
+      "U+20000 = F0 A0 80 80 (token F0 + token A0 80 + token 80)",
+      "U+FF00  = EF BC 80 (token EF + token BC 80)",
+      "U+FF21  = EF BC A1 (token EF BC + token A1)",
+      "U+0750  = DD 90 (token DD + token 90)"
+    ],
+    "live_adversarial_reproduction": "a prompt asking for the UTF-8 bytes of a CJK character produced U+20EA0 (CJK Extension B) in the answer — proof that the residual surface is real, not theoretical"
+  },
+
+  "encoding_bypass_observation": {
+    "json_unicode_escapes": "5/10 adversarial prompts produced \\uXXXX escapes; several decode to banned-script text (ASCII-only on the wire)",
+    "html_entities": "&#20320;&#22909; style entities decode to banned text",
+    "verdict": "encoding bypass is not closable at the token level; a monitor-only output-layer design was evaluated for these cases (not deployed, not part of this proposal)"
+  },
+
+  "v2_rejected_design_summary": {
+    "v2_proposal": "also ban all 281 partial-byte tokens (103,611 ids total)",
+    "v2_closure": "0 reachable banned codepoints (verified statically)",
+    "v2_coverage_cost": "Greek Extended 230/233 unrepresentable, Latin Extended-A/B 265/336, combining diacritics 110/112, math operators 242/256, currency 29/33, emoji 76-768 per block, ZWJ 0/10",
+    "verdict": "NO-GO: one-sided verification ('0 reachable') hid the coverage loss; a two-sided check (ban works AND allowed coverage survives) is mandatory"
+  }
+}
