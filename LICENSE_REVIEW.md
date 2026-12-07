@@ -58,9 +58,9 @@ exclusion here) and no code was taken.
 **Preconditions the operator must confirm before this takes effect:**
 - the operator is the copyright holder of these files (work-for-hire /
   ownership of the agent-assisted output is the operator's),
-- the operator approves publishing under Apache-2.0 (an
-  `LICENSE` file with the operator's copyright line would be added at
-  publication time),
+- the operator approves publishing under Apache-2.0 — **confirmed by the
+  operator on 2026-12-06; the `LICENSE` file (Apache-2.0, verbatim) is
+  included in this repository**,
 - no third-party code with different terms was absorbed into the shipped
   files (nothing found in review — see §2).
 
